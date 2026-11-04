@@ -1,11 +1,13 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
 import '../models/app_entry.dart';
 import '../services/app_repository.dart';
 import '../services/local_server.dart';
+import '../services/navigation_policy.dart';
 
 class WebviewScreen extends StatefulWidget {
   final AppEntry entry;
@@ -40,6 +42,12 @@ class _WebviewScreenState extends State<WebviewScreen> {
 
       final controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        // Without this, an outbound link replaces the imported app with a
+        // web page inside its own sandbox, with no way back but the back
+        // button and no address bar to show where you ended up.
+        ..setNavigationDelegate(NavigationDelegate(
+          onNavigationRequest: (request) => _decide(request, port),
+        ))
         ..loadRequest(Uri.parse('http://127.0.0.1:$port/index.html'));
 
       // Android WebView needs this explicitly wired up, or tapping any
@@ -55,6 +63,39 @@ class _WebviewScreenState extends State<WebviewScreen> {
       });
     } catch (e) {
       setState(() => _error = e.toString());
+    }
+  }
+
+  NavigationDecision _decide(NavigationRequest request, int port) {
+    switch (decideNavigation(
+      url: request.url,
+      isMainFrame: request.isMainFrame,
+      serverPort: port,
+    )) {
+      case NavigationAction.allow:
+        return NavigationDecision.navigate;
+      case NavigationAction.block:
+        return NavigationDecision.prevent;
+      case NavigationAction.openExternally:
+        _openExternally(Uri.parse(request.url));
+        return NavigationDecision.prevent;
+    }
+  }
+
+  Future<void> _openExternally(Uri uri) async {
+    // A link to an app that isn't installed throws here (the same case that
+    // is an uncaught ActivityNotFoundException in a bare startActivity), and
+    // a dead link shouldn't take the imported app down with it.
+    var opened = false;
+    try {
+      opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      opened = false;
+    }
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Nothing on this device opens $uri')),
+      );
     }
   }
 
