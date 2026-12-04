@@ -1,19 +1,20 @@
-# html_arcade
+# PicoPages
 
-A new Flutter project.
+A personal arcade for self-contained HTML apps. Every page is a single
+self-contained HTML file — a flashcard deck, a recipe tracker, a taiko
+drum game, a little tool — and it lives on your phone. No account, no
+server, no feed.
 
-## Getting Started
+## What it is
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+- **Your pages, on a shelf.** Import an `.html` file or a `.zip` and it
+  becomes an entry on the home grid. Tap it and it opens.
+- **Offline-first.** Pages are stored on the device. Nothing is uploaded
+  anywhere.
+- **Private.** No account, no analytics, no server. What you put on the
+  shelf stays on the phone.
+- **Make your own.** Write HTML yourself, or copy a prompt out to an AI
+  app, save the HTML it generates, and import it as a page.
 
 ## Installing with Obtainium
 
@@ -37,3 +38,10 @@ Releases are release builds, arm64-only, signed with the committed
 
 Releases before `1.0.1` used the old `v1.0.0-<sha>` tag format and will not
 compare cleanly; the first Obtainium-tracked version is `1.0.1`.
+
+## Developing
+
+```sh
+flutter run
+flutter build apk --release
+```
