@@ -80,7 +80,11 @@ class ImportService {
     final bytes = await zipFile.readAsBytes();
     final archive = ZipDecoder().decodeBytes(bytes);
     for (final file in archive) {
-      final outPath = '${destination.path}/${file.name}';
+      final relative = safeZipEntryPath(file.name);
+      // Skip entries that would land outside the page's folder (zip-slip),
+      // instead of failing the whole import.
+      if (relative == null) continue;
+      final outPath = '${destination.path}/$relative';
       if (file.isFile) {
         final outFile = File(outPath);
         await outFile.create(recursive: true);
@@ -135,4 +139,27 @@ class _PickedFile {
   final File file;
   final String name;
   _PickedFile(this.file, this.name);
+}
+
+/// Turns a zip entry name into a safe path relative to the page's folder, or
+/// null if the entry must be skipped: absolute paths, drive letters and any
+/// `..` that would climb out of the folder (a "zip-slip" archive could
+/// otherwise overwrite files elsewhere in the app's storage).
+String? safeZipEntryPath(String name) {
+  final normalised = name.replaceAll('\\', '/');
+  if (normalised.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(normalised)) {
+    return null;
+  }
+  final parts = <String>[];
+  for (final segment in normalised.split('/')) {
+    if (segment.isEmpty || segment == '.') continue;
+    if (segment == '..') {
+      if (parts.isEmpty) return null;
+      parts.removeLast();
+      continue;
+    }
+    if (segment.contains('\x00')) return null;
+    parts.add(segment);
+  }
+  return parts.isEmpty ? null : parts.join('/');
 }
