@@ -1,0 +1,98 @@
+name: Release build
+
+# Builds the store bundle (AAB) and an arm64 release APK and keeps them as
+# workflow artifacts. It does NOT publish anywhere: no tag, no GitHub
+# Release, no Play upload. Run it by hand from the Actions tab.
+#
+# Signing: if the repo has these secrets, the build is signed with the real
+# upload key (see android/app/build.gradle.kts):
+#   PICOPAGES_KEYSTORE_BASE64   base64 of the upload .jks
+#   PICOPAGES_KEYSTORE_PASSWORD
+#   PICOPAGES_KEY_ALIAS
+#   PICOPAGES_KEY_PASSWORD
+# Without them it falls back to the committed debug keystore, which is fine
+# for testing and for the Obtainium releases but NOT for Play.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  release-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: "stable"
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Set up upload key (if configured)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PICOPAGES_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "PICOPAGES_KEYSTORE_PATH=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+            echo "key=upload" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No upload key secrets: signing with the debug keystore. Not suitable for Play."
+            echo "key=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build app bundle (AAB)
+        env:
+          PICOPAGES_KEYSTORE_PASSWORD: ${{ secrets.PICOPAGES_KEYSTORE_PASSWORD }}
+          PICOPAGES_KEY_ALIAS: ${{ secrets.PICOPAGES_KEY_ALIAS }}
+          PICOPAGES_KEY_PASSWORD: ${{ secrets.PICOPAGES_KEY_PASSWORD }}
+        run: flutter build appbundle --release
+
+      - name: Build release APK (arm64)
+        env:
+          PICOPAGES_KEYSTORE_PASSWORD: ${{ secrets.PICOPAGES_KEYSTORE_PASSWORD }}
+          PICOPAGES_KEY_ALIAS: ${{ secrets.PICOPAGES_KEY_ALIAS }}
+          PICOPAGES_KEY_PASSWORD: ${{ secrets.PICOPAGES_KEY_PASSWORD }}
+        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+
+      - name: Remove decoded key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - name: Summary
+        run: |
+          version=$(grep '^version:' pubspec.yaml | awk '{print $2}')
+          {
+            echo "### PicoPages $version"
+            echo "- Signed with: **${{ steps.signing.outputs.key }}** key"
+            echo "- AAB: \`app-release.aab\` (for Play)"
+            echo "- APK: \`app-arm64-v8a-release.apk\`"
+            echo "- Nothing was published."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload AAB
+        uses: actions/upload-artifact@v7
+        with:
+          name: picopages-release-aab-${{ steps.signing.outputs.key }}-key
+          path: build/app/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: picopages-release-apk-${{ steps.signing.outputs.key }}-key
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          retention-days: 30

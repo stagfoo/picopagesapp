@@ -45,3 +45,35 @@ compare cleanly; the first Obtainium-tracked version is `1.0.1`.
 flutter run
 flutter build apk --release
 ```
+
+## Release signing
+
+Release builds use the real upload key when one is configured, and the
+committed `debug.keystore` otherwise (what the Obtainium releases above use).
+The key itself never goes in the repo.
+
+Locally, create `android/key.properties` (gitignored):
+
+```properties
+storeFile=/absolute/path/to/upload-keystore.jks
+storePassword=...
+keyAlias=upload
+keyPassword=...
+```
+
+or set `PICOPAGES_KEYSTORE_PATH`, `PICOPAGES_KEYSTORE_PASSWORD`,
+`PICOPAGES_KEY_ALIAS` and `PICOPAGES_KEY_PASSWORD`.
+
+Switching an existing install from the debug key to the upload key is a
+signature change: Android won't install it as an update, so Obtainium users
+would need to uninstall first. Play builds are a separate install anyway
+(Play App Signing re-signs them).
+
+## CI
+
+- **Build** (`build.yml`, manual): analyze, test, debug APK.
+- **Release build** (`release-build.yml`, manual): analyze, test, then a
+  release AAB and an arm64 release APK as workflow artifacts. Signed with the
+  upload key when the `PICOPAGES_KEYSTORE_BASE64` / `PICOPAGES_KEYSTORE_PASSWORD`
+  / `PICOPAGES_KEY_ALIAS` / `PICOPAGES_KEY_PASSWORD` secrets exist, else with
+  the debug key. It publishes nothing.
