@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 
+import 'package:path/path.dart' as p;
+
 import '../models/app_entry.dart';
 import 'app_repository.dart';
 
@@ -18,7 +20,9 @@ class ImportService {
     final picked = await _pickHtmlOrZip();
     if (picked == null) return null;
 
-    final entry = await repository.registerApp(title: _titleFromFileName(picked.name));
+    final entry = await repository.registerApp(
+      title: _titleFromFileName(picked.name),
+    );
     final folder = repository.folderFor(entry);
     await folder.create(recursive: true);
     await _installInto(folder, picked);
@@ -77,22 +81,7 @@ class ImportService {
   }
 
   Future<void> _extractZip(File zipFile, Directory destination) async {
-    final bytes = await zipFile.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
-    for (final file in archive) {
-      final relative = safeZipEntryPath(file.name);
-      // Skip entries that would land outside the page's folder (zip-slip),
-      // instead of failing the whole import.
-      if (relative == null) continue;
-      final outPath = '${destination.path}/$relative';
-      if (file.isFile) {
-        final outFile = File(outPath);
-        await outFile.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
-      } else {
-        await Directory(outPath).create(recursive: true);
-      }
-    }
+    await extractZipBytes(await zipFile.readAsBytes(), destination);
   }
 
   /// If the zip contained a single top-level folder wrapping everything
@@ -147,7 +136,8 @@ class _PickedFile {
 /// otherwise overwrite files elsewhere in the app's storage).
 String? safeZipEntryPath(String name) {
   final normalised = name.replaceAll('\\', '/');
-  if (normalised.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(normalised)) {
+  if (normalised.startsWith('/') ||
+      RegExp(r'^[A-Za-z]:').hasMatch(normalised)) {
     return null;
   }
   final parts = <String>[];
@@ -162,4 +152,52 @@ String? safeZipEntryPath(String name) {
     parts.add(segment);
   }
   return parts.isEmpty ? null : parts.join('/');
+}
+
+/// Extracts a zip archive's [bytes] into [destination], refusing anything
+/// that would end up outside it ("zip-slip"):
+///
+/// * entry names are normalised by [safeZipEntryPath] — absolute paths,
+///   drive letters, NUL bytes and `..` that climbs out are skipped;
+/// * symbolic-link entries are skipped entirely, so an archive can't plant a
+///   link that a later entry (or a later import) writes through;
+/// * each target's parent is resolved through any symlinks already on disk
+///   and must still sit inside the destination's real path.
+///
+/// Unsafe entries are skipped rather than failing the whole import. Returns
+/// the relative paths that were written.
+Future<List<String>> extractZipBytes(
+  List<int> bytes,
+  Directory destination,
+) async {
+  final archive = ZipDecoder().decodeBytes(bytes);
+  await destination.create(recursive: true);
+  final root = await destination.resolveSymbolicLinks();
+  final written = <String>[];
+  for (final file in archive) {
+    if (file.isSymbolicLink) continue;
+    final relative = safeZipEntryPath(file.name);
+    if (relative == null) continue;
+    final outPath = p.join(root, relative);
+    if (!p.isWithin(root, outPath)) continue;
+    if (file.isFile) {
+      final parent = Directory(p.dirname(outPath));
+      await parent.create(recursive: true);
+      final realParent = await parent.resolveSymbolicLinks();
+      if (realParent != root && !p.isWithin(root, realParent)) continue;
+      final target = p.join(realParent, p.basename(outPath));
+      // Never write through a symlink that's already sitting at the target.
+      if (await FileSystemEntity.isLink(target)) continue;
+      await File(target).writeAsBytes(file.content as List<int>);
+      written.add(relative);
+    } else {
+      final dir = Directory(outPath);
+      await dir.create(recursive: true);
+      final realDir = await dir.resolveSymbolicLinks();
+      if (realDir != root && !p.isWithin(root, realDir)) {
+        continue;
+      }
+    }
+  }
+  return written;
 }
