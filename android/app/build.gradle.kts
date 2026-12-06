@@ -1,8 +1,34 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Release signing comes from android/key.properties (gitignored) or, in CI,
+// from environment variables. Neither exists in the repo: the upload key is
+// created and kept by hand, never committed. With neither present, release
+// builds fall back to the committed debug keystore, which is what the
+// Obtainium/GitHub releases have always used, so local builds keep working.
+//
+// key.properties:
+//   storeFile=/absolute/path/to/upload-keystore.jks
+//   storePassword=...
+//   keyAlias=upload
+//   keyPassword=...
+// Env vars (same meaning): PICOPAGES_KEYSTORE_PATH, PICOPAGES_KEYSTORE_PASSWORD,
+// PICOPAGES_KEY_ALIAS, PICOPAGES_KEY_PASSWORD.
+val keyProperties = Properties().apply {
+    val file = rootProject.file("key.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun signingValue(property: String, env: String): String? =
+    (keyProperties.getProperty(property) ?: System.getenv(env))?.takeIf { it.isNotBlank() }
+
+val releaseStoreFile = signingValue("storeFile", "PICOPAGES_KEYSTORE_PATH")
+val hasReleaseKey = releaseStoreFile != null && file(releaseStoreFile).exists()
 
 android {
     namespace = "com.picopages.app"
@@ -43,13 +69,21 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
         }
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = signingValue("storePassword", "PICOPAGES_KEYSTORE_PASSWORD")
+                keyAlias = signingValue("keyAlias", "PICOPAGES_KEY_ALIAS")
+                keyPassword = signingValue("keyPassword", "PICOPAGES_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // The real upload key when one is configured (see the top of
+            // this file); otherwise the committed debug key.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
