@@ -13,9 +13,17 @@ class PastedPage {
 /// "Create from pasted HTML": closes the loop with the copy-the-prompt-out
 /// flow. Pre-fills from the clipboard when it holds HTML (or an AI reply
 /// with a ```html block), so the usual path is open sheet → Create.
-Future<PastedPage?> showPasteHtmlSheet(BuildContext context) async {
-  final clip = await Clipboard.getData(Clipboard.kTextPlain);
-  final fromClipboard = clip?.text == null ? null : extractHtmlFromPaste(clip!.text!);
+///
+/// [initialText] (e.g. HTML shared in from another app) is used instead of
+/// the clipboard when given.
+Future<PastedPage?> showPasteHtmlSheet(BuildContext context, {String? initialText}) async {
+  String? fromClipboard;
+  if (initialText != null) {
+    fromClipboard = extractHtmlFromPaste(initialText) ?? initialText;
+  } else {
+    final clip = await Clipboard.getData(Clipboard.kTextPlain);
+    fromClipboard = clip?.text == null ? null : extractHtmlFromPaste(clip!.text!);
+  }
   if (!context.mounted) return null;
   return showModalBottomSheet<PastedPage>(
     context: context,

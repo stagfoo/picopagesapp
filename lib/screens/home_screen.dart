@@ -12,6 +12,7 @@ import '../models/sticker_entry.dart';
 import '../services/app_repository.dart';
 import '../services/grid_placement.dart';
 import '../services/import_service.dart';
+import '../services/incoming_share.dart';
 import '../services/page_bundle.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/color_picker_sheet.dart';
@@ -54,10 +55,52 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _importService = ImportService(widget.repository);
     _items = widget.repository.listGridItems();
+    IncomingShareService.listen(_onIncoming);
+  }
+
+  /// A page shared to PicoPages or opened with it. Always asks first —
+  /// nothing lands on the shelf just because another app sent it.
+  Future<void> _onIncoming(IncomingItem item) async {
+    if (!mounted) return;
+    if (item.error != null) {
+      _showSnack('Could not open the shared page: ${item.error}');
+      return;
+    }
+    if (item.text != null) {
+      await _createFromPaste(initialText: item.text);
+      return;
+    }
+    final path = item.path;
+    final name = item.name;
+    if (path == null || name == null) return;
+    final file = File(path);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add to your shelf?'),
+        content: Text('Import "$name" as a new page.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Add')),
+        ],
+      ),
+    );
+    try {
+      if (confirmed == true) {
+        final entry = await _importService.importFromFile(file, name);
+        _refresh();
+        if (mounted) _showSnack('Added "${entry.title}"');
+      }
+    } catch (e) {
+      if (mounted) _showSnack('Import failed: $e');
+    } finally {
+      if (await file.exists()) await file.delete();
+    }
   }
 
   @override
   void dispose() {
+    IncomingShareService.stop();
     _scrollNudgeTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -129,8 +172,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (choice == 'paste') await _createFromPaste();
   }
 
-  Future<void> _createFromPaste() async {
-    final pasted = await showPasteHtmlSheet(context);
+  Future<void> _createFromPaste({String? initialText}) async {
+    final pasted = await showPasteHtmlSheet(context, initialText: initialText);
     if (pasted == null) return;
     try {
       final entry = await _importService.importFromHtmlString(pasted.html, title: pasted.title);
