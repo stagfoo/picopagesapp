@@ -15,6 +15,7 @@ import '../services/grid_placement.dart';
 import '../services/import_service.dart';
 import '../services/incoming_share.dart';
 import '../services/page_bundle.dart';
+import '../services/starter_pack.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/icon_picker.dart';
@@ -31,7 +32,10 @@ import 'webview_screen.dart';
 class HomeScreen extends StatefulWidget {
   final AppRepository repository;
 
-  const HomeScreen({super.key, required this.repository});
+  /// Offered in the + menu while it has pages this user doesn't have yet.
+  final StarterPackService? starterPack;
+
+  const HomeScreen({super.key, required this.repository, this.starterPack});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -145,7 +149,22 @@ class _HomeScreenState extends State<HomeScreen> {
     if (sticker != null) _refresh();
   }
 
+  Future<void> _installStarterPack() async {
+    setState(() => _importing = true);
+    try {
+      final added = await widget.starterPack!.install();
+      _refresh();
+      if (mounted) _showSnack(added == 0 ? 'You already have every starter page' : 'Added $added page${added == 1 ? '' : 's'}');
+    } catch (e) {
+      if (mounted) _showSnack('Starter pack failed: $e');
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
   Future<void> _showAddMenu() async {
+    final starterPending = (await widget.starterPack?.pending())?.length ?? 0;
+    if (!mounted) return;
     final choice = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -163,6 +182,13 @@ class _HomeScreenState extends State<HomeScreen> {
               subtitle: const Text('Paste back what an AI made from the prompt'),
               onTap: () => Navigator.pop(context, 'paste'),
             ),
+            if (starterPending > 0)
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: const Text('Install starter pack'),
+                subtitle: Text('$starterPending page${starterPending == 1 ? '' : 's'} that come with PicoPages'),
+                onTap: () => Navigator.pop(context, 'starter'),
+              ),
             ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
               title: const Text('Add a sticker'),
@@ -175,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (choice == 'app') await _addApp();
     if (choice == 'sticker') await _addSticker();
     if (choice == 'paste') await _createFromPaste();
+    if (choice == 'starter') await _installStarterPack();
   }
 
   Future<void> _createFromPaste({String? initialText}) async {

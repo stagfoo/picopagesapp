@@ -1,0 +1,4 @@
+{
+  "_comment": "Pages bundled with PicoPages and offered on first run. Each entry: id (stable, never reused), title, file (an .html or .zip in this folder), optional emoji icon. Empty until the day-one pack is decided (issue #2).",
+  "pages": []
+}
