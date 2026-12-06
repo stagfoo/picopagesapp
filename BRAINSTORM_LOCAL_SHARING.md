@@ -1,6 +1,8 @@
 # Brainstorm: local sharing & multiplayer (no internet, no server)
 
-Status: **idea, not implemented.** This is a thinking document, not a spec — expect it to change as we talk through it.
+Status: **idea, not implemented** for live multiplayer. This is a thinking document, not a spec — expect it to change as we talk through it.
+
+**Built so far: one-shot local send.** "Share nearby" (edit banner → Share) binds a token-guarded server to the LAN for as long as its dialog is open (10 minutes max) and shows a QR code of `http://<lan-ip>:<port>/<token>/`. The friend's ordinary camera app opens it; they can try the page in the browser or download the .html/.zip and open it with PicoPages. Same-LAN only, no relay. See `lib/services/nearby_share.dart`. It's the "two-phase bootstrap" ticket below, minus the live session.
 
 ## Starting point
 

@@ -19,6 +19,7 @@ import '../services/starter_pack.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/icon_picker.dart';
+import '../widgets/nearby_share_dialog.dart';
 import '../widgets/organize_tile.dart';
 import '../widgets/palette.dart';
 import '../widgets/paste_html_sheet.dart';
@@ -381,18 +382,47 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Sends the page out through Android's share sheet — a lone index.html
-  /// as .html, anything bigger as .zip, both of which PicoPages (and a
+  /// Shares a page: out through Android's share sheet, or to someone on the
+  /// same Wi-Fi with a QR code. Either way it travels as a lone index.html
+  /// (.html) or, with more files, a .zip, both of which PicoPages (and a
   /// browser) can open on the other end. The user's own uploads and sets
   /// stay behind.
   Future<void> _shareApp(AppEntry entry) async {
+    final how = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Send with another app'),
+              onTap: () => Navigator.pop(context, 'sheet'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.qr_code_2),
+              title: const Text('Share nearby'),
+              subtitle: const Text('QR code for a friend on the same Wi-Fi'),
+              onTap: () => Navigator.pop(context, 'nearby'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (how == null) return;
     try {
       final temp = await getTemporaryDirectory();
+      final folder = widget.repository.folderFor(entry);
       final file = await buildPageBundle(
-        folder: widget.repository.folderFor(entry),
+        folder: folder,
         title: entry.title,
         outDir: Directory('${temp.path}/share'),
       );
+      if (how == 'nearby') {
+        if (!mounted) return;
+        await showNearbyShareDialog(context, folder: folder, title: entry.title, bundle: file);
+        return;
+      }
       final isZip = file.path.endsWith('.zip');
       await SharePlus.instance.share(ShareParams(
         title: entry.title,

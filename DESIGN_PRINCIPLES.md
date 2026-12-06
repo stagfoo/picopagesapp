@@ -10,9 +10,11 @@ Every imported app's internet is **off by default**, enforced by the WebView its
 
 PicoPages is single-user and every app is sandboxed to its own local folder — there's no server to log into in the first place. This should stay a hard constraint as features get added: no auth flows, no accounts, no "sign in to sync."
 
-## Non-internet sharing — **proposed, not yet built**
+## Non-internet sharing — **partly built**
 
 There's no cloud sync in PicoPages by design (see above), which makes offline transfer between devices genuinely useful rather than a novelty. Proposal: a "generate QR code encoding this app's exported data" pattern (or a local-network transfer, similar in spirit to the existing Tailscale-based APK sharing used during development) so state can move device-to-device with zero internet involved.
+
+Built: pages (not their saved data) can go to a friend on the same Wi-Fi with "Share nearby" — a QR code pointing at a one-session, token-guarded LAN server. Moving an app's saved data, and live multiplayer, are still open (BRAINSTORM_LOCAL_SHARING.md).
 
 ## Old-ugly-is-new-cute / early-internet aesthetic — **already the default direction**
 
