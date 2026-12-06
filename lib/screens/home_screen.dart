@@ -14,6 +14,7 @@ import '../widgets/color_picker_sheet.dart';
 import '../widgets/icon_picker.dart';
 import '../widgets/organize_tile.dart';
 import '../widgets/palette.dart';
+import '../widgets/paste_html_sheet.dart';
 import '../widgets/pink_bloom_background.dart';
 import '../widgets/sticker_picker.dart';
 import '../widgets/sticker_tile.dart';
@@ -105,6 +106,12 @@ class _HomeScreenState extends State<HomeScreen> {
               onTap: () => Navigator.pop(context, 'app'),
             ),
             ListTile(
+              leading: const Icon(Icons.content_paste_go_outlined),
+              title: const Text('Create from pasted HTML'),
+              subtitle: const Text('Paste back what an AI made from the prompt'),
+              onTap: () => Navigator.pop(context, 'paste'),
+            ),
+            ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
               title: const Text('Add a sticker'),
               onTap: () => Navigator.pop(context, 'sticker'),
@@ -115,6 +122,19 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     if (choice == 'app') await _addApp();
     if (choice == 'sticker') await _addSticker();
+    if (choice == 'paste') await _createFromPaste();
+  }
+
+  Future<void> _createFromPaste() async {
+    final pasted = await showPasteHtmlSheet(context);
+    if (pasted == null) return;
+    try {
+      final entry = await _importService.importFromHtmlString(pasted.html, title: pasted.title);
+      _refresh();
+      if (mounted) _showSnack('Added "${entry.title}"');
+    } catch (e) {
+      if (mounted) _showSnack('Could not create page: $e');
+    }
   }
 
   void _openApp(AppEntry entry) {

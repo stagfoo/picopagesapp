@@ -29,6 +29,34 @@ class ImportService {
     return entry;
   }
 
+  /// Creates a new app straight from HTML text (e.g. pasted back from an AI
+  /// chat). [html] should already be cleaned with [extractHtmlFromPaste].
+  Future<AppEntry> importFromHtmlString(String html, {String? title}) async {
+    final name = (title?.trim().isNotEmpty ?? false)
+        ? title!.trim()
+        : titleFromHtml(html) ?? 'New page';
+    final entry = await repository.registerApp(title: name);
+    final folder = repository.folderFor(entry);
+    await folder.create(recursive: true);
+    await File('${folder.path}/index.html').writeAsString(html);
+    return entry;
+  }
+
+  /// Imports an .html/.htm/.zip file that arrived from outside the picker
+  /// (shared to PicoPages, or opened with it). [fileName] decides how it's
+  /// treated; throws [FormatException] for anything else.
+  Future<AppEntry> importFromFile(File file, String fileName) async {
+    final ext = fileName.split('.').last.toLowerCase();
+    if (!const {'html', 'htm', 'zip'}.contains(ext)) {
+      throw FormatException('Not an .html or .zip file: $fileName');
+    }
+    final entry = await repository.registerApp(title: _titleFromFileName(fileName));
+    final folder = repository.folderFor(entry);
+    await folder.create(recursive: true);
+    await _installInto(folder, _PickedFile(file, fileName));
+    return entry;
+  }
+
   /// Replaces an existing app's served files (a new version of the same
   /// app) while leaving its identity intact: the Hive storage box is keyed
   /// by the app's id (untouched here), and the `uploads/` folder — the
@@ -128,6 +156,31 @@ class _PickedFile {
   final File file;
   final String name;
   _PickedFile(this.file, this.name);
+}
+
+/// Pulls the HTML document out of text pasted from an AI chat: the contents
+/// of a ```html fenced block if there is one (preferring a block that holds
+/// a whole document), otherwise the text itself. Returns null if what's left
+/// doesn't look like HTML at all.
+String? extractHtmlFromPaste(String text) {
+  final fences = RegExp(r'```[a-zA-Z]*[ \t]*\r?\n([\s\S]*?)```').allMatches(text);
+  final blocks = fences.map((m) => m.group(1)!.trim()).toList();
+  bool isDocument(String s) => RegExp(r'<!doctype html|<html', caseSensitive: false).hasMatch(s);
+  String candidate;
+  if (blocks.isNotEmpty) {
+    candidate = blocks.firstWhere(isDocument, orElse: () => blocks.first);
+  } else {
+    candidate = text.trim();
+  }
+  if (!RegExp(r'<[a-zA-Z!]').hasMatch(candidate)) return null;
+  return candidate;
+}
+
+/// The page's own `<title>`, if it has a non-empty one.
+String? titleFromHtml(String html) {
+  final match = RegExp(r'<title[^>]*>([\s\S]*?)</title>', caseSensitive: false).firstMatch(html);
+  final title = match?.group(1)?.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return (title == null || title.isEmpty) ? null : title;
 }
 
 /// Turns a zip entry name into a safe path relative to the page's folder, or
