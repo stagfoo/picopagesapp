@@ -10,6 +10,7 @@ import '../models/app_entry.dart';
 import '../models/grid_item.dart';
 import '../models/sticker_entry.dart';
 import '../services/app_repository.dart';
+import '../services/app_search.dart';
 import '../services/grid_placement.dart';
 import '../services/import_service.dart';
 import '../services/incoming_share.dart';
@@ -49,6 +50,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _selectedId;
   final ScrollController _scrollController = ScrollController();
   Timer? _scrollNudgeTimer;
+  bool _searching = false;
+  bool _favouritesOnly = false;
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -101,6 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     IncomingShareService.stop();
+    _searchController.dispose();
     _scrollNudgeTimer?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -188,6 +193,24 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => WebviewScreen(entry: entry, repository: widget.repository),
     ));
+  }
+
+  void _toggleSearch() {
+    setState(() {
+      _searching = !_searching;
+      _organizing = false;
+      _selectedId = null;
+      if (!_searching) {
+        _searchController.clear();
+        _favouritesOnly = false;
+      }
+    });
+  }
+
+  Future<void> _toggleFavourite(AppEntry entry) async {
+    entry.favourite = !entry.favourite;
+    await widget.repository.updateApp(entry);
+    _refresh();
   }
 
   void _toggleOrganizing() {
@@ -423,13 +446,94 @@ class _HomeScreenState extends State<HomeScreen> {
         child: SafeArea(
           child: Column(
             children: [
-              _buildTitlePill(selectedItem),
-              Expanded(child: _buildGrid()),
+              _searching ? _buildSearchBar() : _buildTitlePill(selectedItem),
+              Expanded(child: _searching ? _buildSearchResults() : _buildGrid()),
               _buildDock(),
             ],
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 2, 4, 2),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.7),
+          borderRadius: BorderRadius.circular(26),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.search, size: 20, color: Color(0xFF8A879B)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextField(
+                controller: _searchController,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                decoration: const InputDecoration(
+                  hintText: 'Search your pages',
+                  border: InputBorder.none,
+                  isDense: true,
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+            ),
+            IconButton(
+              icon: Icon(
+                _favouritesOnly ? Icons.star : Icons.star_border,
+                color: const Color(0xFF8E6FE0),
+              ),
+              tooltip: _favouritesOnly ? 'Showing favourites' : 'Show favourites only',
+              onPressed: () => setState(() => _favouritesOnly = !_favouritesOnly),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, color: Color(0xFF8A879B)),
+              tooltip: 'Close search',
+              onPressed: _toggleSearch,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchResults() {
+    final apps = [
+      for (final item in _items)
+        if (item is AppGridItem) item.app,
+    ];
+    final results = searchApps(apps, _searchController.text, favouritesOnly: _favouritesOnly);
+    if (results.isEmpty) {
+      return Center(
+        child: Text(
+          _favouritesOnly && _searchController.text.trim().isEmpty
+              ? 'No favourites yet — star a page in Edit mode'
+              : 'No pages match',
+          style: const TextStyle(color: Color(0xFF8A879B)),
+        ),
+      );
+    }
+    return GridView.builder(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: _crossAxisCount,
+        mainAxisSpacing: _mainAxisSpacing,
+        crossAxisSpacing: _crossAxisSpacing,
+      ),
+      itemCount: results.length,
+      itemBuilder: (context, index) {
+        final app = results[index];
+        return GestureDetector(
+          key: ValueKey('search-${app.id}'),
+          onTap: () => _openApp(app),
+          child: AppTileContent(entry: app, compact: true),
+        );
+      },
     );
   }
 
@@ -516,6 +620,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: const Icon(Icons.palette_outlined, size: 18),
                   tooltip: 'Change background color',
                   onPressed: () => _changeColor(app),
+                ),
+                IconButton(
+                  icon: Icon(app.favourite ? Icons.star : Icons.star_border, size: 18),
+                  tooltip: app.favourite ? 'Remove from favourites' : 'Add to favourites',
+                  onPressed: () => _toggleFavourite(app),
                 ),
                 IconButton(
                   icon: const Icon(Icons.share_outlined, size: 18),
@@ -757,6 +866,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: _toggleOrganizing,
                 ),
               ),
+            ),
+            _dockIconButton(
+              icon: _searching ? Icons.search_off : Icons.search,
+              tooltip: _searching ? 'Close search' : 'Search',
+              onTap: _toggleSearch,
             ),
             _dockIconButton(
               icon: Icons.storage_outlined,
