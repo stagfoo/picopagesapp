@@ -5,6 +5,8 @@ import 'package:archive/archive.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:hive/hive.dart';
 
+import 'import_service.dart';
+
 /// Backs up and restores everything PicoPages has stored — imported apps,
 /// their uploaded/set files, stickers, and all Hive data (the app registry
 /// and every app's localStorage-equivalent) — as a single zip. Works
@@ -64,7 +66,8 @@ class BackupService {
 
     final zipFile = File(result.files.single.path!);
     final bytes = await zipFile.readAsBytes();
-    final archive = ZipDecoder().decodeBytes(bytes);
+    // Decode up front so a corrupt zip fails before anything is deleted.
+    ZipDecoder().decodeBytes(bytes);
 
     await Hive.close();
 
@@ -76,16 +79,9 @@ class BackupService {
       await entity.delete(recursive: true);
     }
 
-    for (final file in archive) {
-      final outPath = '${root.path}/${file.name}';
-      if (file.isFile) {
-        final outFile = File(outPath);
-        await outFile.create(recursive: true);
-        await outFile.writeAsBytes(file.content as List<int>);
-      } else {
-        await Directory(outPath).create(recursive: true);
-      }
-    }
+    // Same zip-slip-safe extraction as page imports: a crafted "backup"
+    // can't write outside the storage root.
+    await extractZipBytes(bytes, root);
     return true;
   }
 }
