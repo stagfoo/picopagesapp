@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../models/app_entry.dart';
 import '../models/grid_item.dart';
@@ -9,6 +12,7 @@ import '../models/sticker_entry.dart';
 import '../services/app_repository.dart';
 import '../services/grid_placement.dart';
 import '../services/import_service.dart';
+import '../services/page_bundle.dart';
 import '../widgets/app_tile.dart';
 import '../widgets/color_picker_sheet.dart';
 import '../widgets/icon_picker.dart';
@@ -284,6 +288,29 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// Sends the page out through Android's share sheet — a lone index.html
+  /// as .html, anything bigger as .zip, both of which PicoPages (and a
+  /// browser) can open on the other end. The user's own uploads and sets
+  /// stay behind.
+  Future<void> _shareApp(AppEntry entry) async {
+    try {
+      final temp = await getTemporaryDirectory();
+      final file = await buildPageBundle(
+        folder: widget.repository.folderFor(entry),
+        title: entry.title,
+        outDir: Directory('${temp.path}/share'),
+      );
+      final isZip = file.path.endsWith('.zip');
+      await SharePlus.instance.share(ShareParams(
+        title: entry.title,
+        subject: entry.title,
+        files: [XFile(file.path, mimeType: isZip ? 'application/zip' : 'text/html')],
+      ));
+    } catch (e) {
+      if (mounted) _showSnack('Share failed: $e');
+    }
+  }
+
   Future<void> _deleteApp(AppEntry entry) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -446,6 +473,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   icon: const Icon(Icons.palette_outlined, size: 18),
                   tooltip: 'Change background color',
                   onPressed: () => _changeColor(app),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.share_outlined, size: 18),
+                  tooltip: 'Share page',
+                  onPressed: () => _shareApp(app),
                 ),
               ],
               IconButton(
