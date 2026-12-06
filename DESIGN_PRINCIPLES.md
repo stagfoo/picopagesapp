@@ -2,11 +2,9 @@
 
 Adapted from [dumbui](https://dumbui.wtf)'s principles, applied to PicoPages specifically. Each one below is marked with its current status so this doc doesn't drift from what's actually built.
 
-## Internet as a tap — **proposed, not yet built**
+## Internet as a tap — **built**
 
-Right now the rule for imported apps is just "gracefully degrade if a network call fails" (see the Sandbox API docs screen). dumbui's version is stronger and worth adopting as a real UI pattern: a consistent, visible indicator whenever an app is or isn't connected, with explicit "connecting…" states instead of silent fetches that might hang or fail invisibly.
-
-Proposal: a small reusable status pill component (shared JS snippet, like the localStorage shim) that any imported app can drop in to show online/offline state honestly, rather than each app inventing its own ad-hoc spinner or failing silently.
+Every imported app's internet is **off by default**, enforced by the WebView itself: the app's local server sends a Content-Security-Policy that only lets the page reach its own origin (`lib/services/network_policy.dart`). A wifi icon in the app's title bar is both the toggle and the always-visible indicator; the overflow menu holds a per-app "Allowed sites" list for apps that need one API but not the whole internet. The sandbox prompt's "Fetch from the internet" capability tells an AI to build fetch-then-cache apps: render from a localStorage cache (`<app>-cache-v1` + `<app>-cache-synced-at`), fetch only on an explicit user action, and show "Last updated …" instead of pretending to be live. Background: BRAINSTORM_INTERNET_TAP.md.
 
 ## No login, no accounts — **already true, worth stating as a hard rule**
 

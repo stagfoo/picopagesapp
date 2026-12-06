@@ -8,6 +8,8 @@ import '../models/app_entry.dart';
 import '../services/app_repository.dart';
 import '../services/local_server.dart';
 import '../services/navigation_policy.dart';
+import '../services/network_policy.dart';
+import '../widgets/allowed_origins_sheet.dart';
 
 class WebviewScreen extends StatefulWidget {
   final AppEntry entry;
@@ -37,7 +39,11 @@ class _WebviewScreenState extends State<WebviewScreen> {
   Future<void> _launch() async {
     try {
       final folder = widget.repository.folderFor(widget.entry);
-      final server = LocalAppServer(appId: widget.entry.id, rootDir: folder);
+      final server = LocalAppServer(
+        appId: widget.entry.id,
+        rootDir: folder,
+        contentSecurityPolicy: _currentPolicy(),
+      );
       final port = await server.start();
 
       final controller = WebViewController()
@@ -64,6 +70,47 @@ class _WebviewScreenState extends State<WebviewScreen> {
     } catch (e) {
       setState(() => _error = e.toString());
     }
+  }
+
+  String? _currentPolicy() => buildContentSecurityPolicy(
+        networkAccess: widget.entry.networkAccess,
+        allowedOrigins: widget.entry.allowedOrigins,
+      );
+
+  /// Saves the entry's network settings, points the running server at the
+  /// new policy and reloads, so the change applies to the page straight away.
+  Future<void> _applyNetworkChange() async {
+    await widget.repository.updateApp(widget.entry);
+    _server?.contentSecurityPolicy = _currentPolicy();
+    await _controller?.reload();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _toggleNetwork() async {
+    widget.entry.networkAccess = !widget.entry.networkAccess;
+    await _applyNetworkChange();
+    if (!mounted) return;
+    final allowed = widget.entry.allowedOrigins.length;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(widget.entry.networkAccess
+            ? 'Internet on for this app'
+            : allowed == 0
+                ? 'Internet off — this app stays on the phone'
+                : 'Internet off — except $allowed allowed site${allowed == 1 ? '' : 's'}'),
+      ));
+  }
+
+  Future<void> _editAllowedOrigins() async {
+    final result = await showAllowedOriginsEditor(
+      context,
+      appTitle: widget.entry.title,
+      initial: widget.entry.allowedOrigins,
+    );
+    if (result == null) return;
+    widget.entry.allowedOrigins = result;
+    await _applyNetworkChange();
   }
 
   NavigationDecision _decide(NavigationRequest request, int port) {
@@ -122,7 +169,33 @@ class _WebviewScreenState extends State<WebviewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(widget.entry.title)),
+      appBar: AppBar(
+        title: Text(widget.entry.title),
+        actions: [
+          IconButton(
+            icon: Icon(widget.entry.networkAccess
+                ? Icons.wifi
+                : widget.entry.allowedOrigins.isEmpty
+                    ? Icons.wifi_off
+                    : Icons.wifi_lock),
+            tooltip: widget.entry.networkAccess
+                ? 'Internet on — tap to turn off'
+                : 'Internet off — tap to turn on',
+            onPressed: _toggleNetwork,
+          ),
+          PopupMenuButton<String>(
+            onSelected: (value) {
+              if (value == 'allowlist') _editAllowedOrigins();
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'allowlist',
+                child: Text('Allowed sites (${widget.entry.allowedOrigins.length})'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: _error != null
           ? Center(child: Text('Failed to launch: $_error'))
           : _controller == null

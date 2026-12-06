@@ -1,3 +1,5 @@
+import '../services/network_policy.dart';
+
 class AppEntry {
   final String id;
   String title;
@@ -18,6 +20,17 @@ class AppEntry {
   /// Null means use the automatic hashed palette color.
   int? backgroundColor;
 
+  /// Whether this app may reach the internet. Off by default; enforced by a
+  /// CSP header from the app's local server (see network_policy.dart).
+  bool networkAccess;
+
+  /// Origins (`https://host[:port]`) this app may reach even while
+  /// [networkAccess] is off.
+  List<String> allowedOrigins;
+
+  /// Pinned to the top of search results / the favourites filter.
+  bool favourite;
+
   AppEntry({
     required this.id,
     required this.title,
@@ -31,7 +44,10 @@ class AppEntry {
     this.row = -1,
     this.col = -1,
     this.backgroundColor,
-  });
+    this.networkAccess = defaultNetworkAccess,
+    List<String>? allowedOrigins,
+    this.favourite = false,
+  }) : allowedOrigins = allowedOrigins ?? [];
 
   Map<String, dynamic> toMap() => {
         'id': id,
@@ -46,6 +62,9 @@ class AppEntry {
         'row': row,
         'col': col,
         'backgroundColor': backgroundColor,
+        'networkAccess': networkAccess,
+        'allowedOrigins': allowedOrigins,
+        'favourite': favourite,
       };
 
   factory AppEntry.fromMap(Map<dynamic, dynamic> map) => AppEntry(
@@ -61,5 +80,8 @@ class AppEntry {
         row: map['row'] as int? ?? -1,
         col: map['col'] as int? ?? -1,
         backgroundColor: map['backgroundColor'] as int?,
+        networkAccess: map['networkAccess'] as bool? ?? defaultNetworkAccess,
+        allowedOrigins: (map['allowedOrigins'] as List?)?.cast<String>().toList(),
+        favourite: map['favourite'] as bool? ?? false,
       );
 }

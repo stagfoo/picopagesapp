@@ -51,4 +51,22 @@ void main() {
     final keys = allSandboxCapabilities.map((c) => c.key).toList();
     expect(keys.toSet().length, keys.length);
   });
+
+  test('without the network capability the prompt says fully offline', () {
+    final text = buildSandboxPromptText({});
+    expect(text, contains('no internet, no external APIs'));
+    expect(text, contains('must work fully offline'));
+    expect(text, isNot(contains('cache-synced-at')));
+  });
+
+  test('network capability documents fetch-then-cache and relaxes the rule', () {
+    final text = buildSandboxPromptText({'network'});
+    expect(text, contains('"<app>-cache-v1"'));
+    expect(text, contains('"<app>-cache-synced-at"'));
+    expect(text, contains('never a silent background poll'));
+    expect(text, contains('Allowed sites'));
+    expect(text, isNot(contains('no internet, no external APIs')));
+    expect(text, contains('Do NOT load CSS/JS/fonts from CDNs'));
+    expect(text, contains('only localStorage actually persist'));
+  });
 }

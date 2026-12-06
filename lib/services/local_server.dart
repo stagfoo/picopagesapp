@@ -33,7 +33,16 @@ class LocalAppServer {
   Box? _storageBox;
   FlutterTts? _tts;
 
-  LocalAppServer({required this.appId, required this.rootDir});
+  /// Sent as the Content-Security-Policy header on every response; null
+  /// sends none. Can be changed while running — the next page load picks it
+  /// up (see network_policy.dart).
+  String? contentSecurityPolicy;
+
+  LocalAppServer({
+    required this.appId,
+    required this.rootDir,
+    this.contentSecurityPolicy,
+  });
 
   int get port => _server!.port;
 
@@ -52,6 +61,10 @@ class LocalAppServer {
 
   Future<void> _handleRequest(HttpRequest request) async {
     try {
+      final csp = contentSecurityPolicy;
+      if (csp != null) {
+        request.response.headers.set('Content-Security-Policy', csp);
+      }
       final path = request.uri.path;
       if (path.startsWith('/__storage/')) {
         await _handleStorageRequest(request);

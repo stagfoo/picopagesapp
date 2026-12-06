@@ -120,12 +120,29 @@ const microformatsCapability = SandboxCapability(
   ],
 );
 
+const networkCapability = SandboxCapability(
+  key: 'network',
+  label: 'Fetch from the internet',
+  description:
+      "Pull data from a site when the user turns this app's internet on, then keep working offline from a cached copy.",
+  promptSections: [
+    '''Internet access (fetch-then-cache). Each app's internet is OFF by default and the phone enforces it: until the user taps the network icon in the title bar (or adds the site to the app's "Allowed sites" list), fetch/XHR/WebSocket/images to any other origin fail with a network error. Build for that:
+   - Keep the last good data in localStorage under two keys: "<app>-cache-v1" (the parsed data, as JSON) and "<app>-cache-synced-at" (ISO timestamp of that fetch). Bump the -v1 suffix if the cached shape changes.
+   - ALWAYS render from the cache first. The app must be fully usable with internet off once it has synced once.
+   - Only fetch on an explicit user action (a "Refresh" button, or opening the app) — never a silent background poll or setInterval.
+   - Wrap every fetch in try/catch. On failure keep showing the cached data and say so plainly, e.g. "Offline — showing data from 2 hours ago. Turn on this app's internet (wifi icon at the top) to refresh."
+   - Show "Last updated <relative time>" from "<app>-cache-synced-at" instead of claiming to be live.
+   - Name every site the app fetches from in a visible line of text (e.g. in a footer: "Fetches from api.example.com"), so the user knows what to put on the allowlist.''',
+  ],
+);
+
 const allSandboxCapabilities = [
   uploadsCapability,
   setsCapability,
   shareCapability,
   speakCapability,
   microformatsCapability,
+  networkCapability,
 ];
 
 /// Builds the full prompt text for the given set of enabled capability
@@ -157,14 +174,21 @@ String buildSandboxPromptText(Set<String> enabledKeys, {ScreenProfile? screen}) 
           'and ${persistenceMechanisms.last}';
 
   final screenBlock = screen == null ? '' : '\n${screen.promptSection}\n';
+  final usesNetwork = enabledKeys.contains(networkCapability.key);
+  final intro = usesNetwork
+      ? 'on a phone (internet is off unless the user turns it on for this app — see the internet section)'
+      : 'on a phone (no internet, no external APIs)';
+  final networkRule = usesNetwork
+      ? '- Do NOT load CSS/JS/fonts from CDNs — inline everything into the HTML. Only DATA may come from the network, and only as described in the internet section, cached so the app works offline.'
+      : '- Do NOT call any external network APIs or CDNs — the app must work fully offline. Inline everything (CSS/JS) into the HTML, or reference only files you also upload/bundle alongside it.';
 
-  return '''This app will run inside a sandboxed local web server on a phone (no internet, no external APIs). Build it using only this persistence surface:
+  return '''This app will run inside a sandboxed local web server $intro. Build it using only this persistence surface:
 
 $numbered
 $screenBlock
 Rules:
 - Everything above is private to this one app — there is no way to read or write another app's data or files, and no auth is needed since it's already sandboxed per-app.
 - Do NOT use IndexedDB, cookies, sessionStorage, or any other storage API — only $persistenceList actually persist.
-- Do NOT call any external network APIs or CDNs — the app must work fully offline. Inline everything (CSS/JS) into the HTML, or reference only files you also upload/bundle alongside it.
+$networkRule
 ''';
 }
