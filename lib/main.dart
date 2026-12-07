@@ -50,7 +50,7 @@ class PicoPagesApp extends StatelessWidget {
     return MaterialApp(
       title: 'PicoPages',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF6A5AE0)),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF8E6FE0)),
         useMaterial3: true,
       ),
       home: settings.onboardingSeen
